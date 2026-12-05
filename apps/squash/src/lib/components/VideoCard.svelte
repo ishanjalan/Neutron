@@ -490,6 +490,7 @@
 								>
 									{#each availableFormats as format (format.value)}
 										{@const isDisabled =
+											(format.value === 'mp4' && item.mp4EncoderUnavailable) ||
 											(format.value === 'av1' && !av1Available()) ||
 											(format.value === 'hevc' && !hevcAvailable()) ||
 											(format.value === 'webm' && !vp9Available())}
@@ -531,13 +532,24 @@
 								</div>
 							{/if}
 						</div>
-						<button
-							onclick={handleRetry}
-							class="flex items-center gap-1.5 rounded-lg bg-red-500/20 px-4 py-2.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/30 sm:py-1.5 sm:text-xs"
-						>
-							<RotateCcw class="h-4 w-4 sm:h-3 sm:w-3" />
-							Retry
-						</button>
+						{#if item.mp4EncoderUnavailable}
+							{#if vp9Available()}
+								<button
+									onclick={() => handleFormatChange('webm')}
+									class="bg-surface-700 text-surface-100 hover:bg-surface-600 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors sm:py-1.5 sm:text-xs"
+								>
+									Compress as WebM
+								</button>
+							{/if}
+						{:else}
+							<button
+								onclick={handleRetry}
+								class="flex items-center gap-1.5 rounded-lg bg-red-500/20 px-4 py-2.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/30 sm:py-1.5 sm:text-xs"
+							>
+								<RotateCcw class="h-4 w-4 sm:h-3 sm:w-3" />
+								Retry
+							</button>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -608,13 +620,14 @@
 						{/if}
 					</div>
 
-					<!-- GPU badge (WebCodecs always uses hardware) -->
-					<span
-						class="inline-flex items-center gap-0.5 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-medium text-purple-400"
-					>
-						<Gpu class="h-2.5 w-2.5" />
-						GPU
-					</span>
+					{#if item.outputFormat === 'hevc' || item.outputFormat === 'av1'}
+						<span
+							class="inline-flex items-center gap-0.5 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-medium text-purple-400"
+						>
+							<Gpu class="h-2.5 w-2.5" />
+							GPU
+						</span>
+					{/if}
 
 					{#if item.compressionDuration}
 						<span class="text-surface-500 text-[10px]"
@@ -636,6 +649,7 @@
 					{/if}
 					<button
 						onclick={handleDownload}
+						aria-label="Download video"
 						class="from-accent-start to-accent-end flex h-10 items-center gap-1.5 rounded-lg bg-gradient-to-r px-3 text-sm font-medium text-white transition-all hover:opacity-90 sm:h-7 sm:rounded sm:px-2.5 sm:text-xs"
 					>
 						<Download class="h-4 w-4 sm:h-3.5 sm:w-3.5" />

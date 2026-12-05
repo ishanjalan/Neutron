@@ -28,7 +28,7 @@
 		Clipboard,
 		AlertTriangle,
 	} from 'lucide-svelte';
-	import { downloadAllAsZip } from '#lib/utils/download.ts';
+	import { downloadAllAsZip, downloadVideo } from '#lib/utils/download.ts';
 	import { preloadEncoder, checkBrowserSupport } from '#lib/utils/compress.ts';
 	import { formatBytes } from '@neutron/utils';
 	import { fade } from 'svelte/transition';
@@ -57,6 +57,9 @@
 
 	const hasVideos = $derived(videos.items.length > 0);
 	const completedCount = $derived(videos.items.filter((i) => i.status === 'completed').length);
+	const downloadableVideos = $derived(
+		videos.items.filter((i) => i.status === 'completed' && i.compressedBlob)
+	);
 	const pendingCount = $derived(videos.items.filter((i) => i.status === 'pending').length);
 	const errorCount = $derived(videos.items.filter((i) => i.status === 'error').length);
 	const totalSaved = $derived(
@@ -87,13 +90,13 @@
 		}
 	}
 
-	async function handleDownloadAll() {
-		const completedVideos = videos.items.filter(
-			(i) => i.status === 'completed' && i.compressedBlob
-		);
-		if (completedVideos.length > 0) {
-			await downloadAllAsZip(completedVideos);
-			showNotification(`Downloaded ${completedVideos.length} videos as ZIP`, 'success');
+	async function handleDownload() {
+		const results = downloadableVideos;
+		if (results.length === 1) {
+			downloadVideo(results[0]);
+		} else if (results.length > 1) {
+			await downloadAllAsZip(results);
+			showNotification(`Downloaded ${results.length} videos as ZIP`, 'success');
 		}
 	}
 
@@ -138,10 +141,10 @@
 
 		const isMod = e.metaKey || e.ctrlKey;
 
-		// Cmd/Ctrl + Shift + D - Download all as ZIP
+		// Cmd/Ctrl + Shift + D - Download compressed videos
 		if (isMod && e.shiftKey && e.key.toLowerCase() === 'd') {
 			e.preventDefault();
-			handleDownloadAll();
+			void handleDownload();
 			return;
 		}
 
@@ -399,14 +402,13 @@
 							<span class="hidden sm:inline">Shortcuts</span>
 						</button>
 
-						{#if completedCount > 0}
+						{#if downloadableVideos.length > 0}
 							<button
-								onclick={handleDownloadAll}
+								onclick={handleDownload}
 								class="from-accent-start to-accent-end shadow-accent-start/30 hover:shadow-accent-start/40 flex items-center gap-2 rounded-xl bg-gradient-to-r px-5 py-2.5 text-sm font-medium text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl"
 							>
 								<Download class="h-5 w-5" />
-								<span class="hidden sm:inline">Download All</span>
-								<span class="sm:hidden">ZIP</span>
+								{downloadableVideos.length === 1 ? 'Download' : 'Download ZIP'}
 							</button>
 						{/if}
 						<button

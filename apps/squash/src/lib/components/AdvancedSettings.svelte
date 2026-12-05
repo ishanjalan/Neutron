@@ -15,8 +15,9 @@
 		reprocessAllVideos,
 		processVideos,
 		initWebCodecs,
-		getCapabilitiesSync,
+		usesLosslessTrim,
 	} from '#lib/utils/compress.ts';
+	import { getRecommendedCodecs, type WebCodecsCapabilities } from '#lib/utils/webcodecs.ts';
 	import { Settings2, RefreshCw, ChevronDown, ChevronUp, Volume2, Info, Play } from 'lucide-svelte';
 	import { slide } from 'svelte/transition';
 	import { onMount } from 'svelte';
@@ -25,17 +26,16 @@
 	import { estimateKey, QUALITY_KEYS } from '#lib/utils/estimate.ts';
 	import { clickOutside } from '@neutron/utils';
 
-	// Check codec availability (hardware support required for some)
-	let av1Available = $state(false);
-	let hevcAvailable = $state(false);
-	let vp9Available = $state(false);
+	let supportedVideoCodecs = $state<WebCodecsCapabilities['supportedVideoCodecs'] | null>(null);
 
 	onMount(async () => {
 		const capabilities = await initWebCodecs();
-		av1Available = capabilities.supportedVideoCodecs.includes('av1');
-		hevcAvailable = capabilities.supportedVideoCodecs.includes('hevc');
-		vp9Available = capabilities.supportedVideoCodecs.includes('vp9');
+		supportedVideoCodecs = capabilities.supportedVideoCodecs;
 	});
+
+	function formatUnavailable(format: OutputFormat): boolean {
+		return supportedVideoCodecs?.includes(getRecommendedCodecs(format).video) === false;
+	}
 
 	const formats: {
 		value: OutputFormat;
@@ -44,7 +44,7 @@
 		requiresHardware?: boolean;
 	}[] = [
 		{ value: 'mp4', label: 'MP4', desc: 'H.264 • Universal compatibility' },
-		{ value: 'webm', label: 'WebM', desc: 'VP9 • Modern browsers', requiresHardware: false },
+		{ value: 'webm', label: 'WebM', desc: 'VP9 • Modern browsers' },
 		{ value: 'hevc', label: 'HEVC', desc: 'H.265 • Better compression', requiresHardware: true },
 		{ value: 'av1', label: 'AV1', desc: 'Best compression • Newest', requiresHardware: true },
 	];
@@ -76,16 +76,35 @@
 
 	const pendingVideos = $derived(videos.items.filter((i) => i.status === 'pending'));
 	const hasPendingVideos = $derived(pendingVideos.length > 0);
-	const hasCompletedVideos = $derived(videos.items.some((i) => i.status === 'completed'));
+	const completedVideos = $derived(videos.items.filter((i) => i.status === 'completed'));
 	const isAnyProcessing = $derived(videos.items.some((i) => i.status === 'processing'));
 	const hasTargetSize = $derived(videos.settings.targetSizeMB !== undefined);
+	const selectedFormatUnavailable = $derived(formatUnavailable(videos.settings.outputFormat));
+	const selectedFormatLabel = $derived(
+		formats.find((format) => format.value === videos.settings.outputFormat)?.label
+	);
+	const checkingFormats = $derived(supportedVideoCodecs === null);
+	const cannotCompress = $derived(
+		pendingVideos.every(
+			(item) => !usesLosslessTrim(item) && (checkingFormats || formatUnavailable(item.outputFormat))
+		)
+	);
+	const cannotRecompress = $derived(
+		(checkingFormats || selectedFormatUnavailable) &&
+			completedVideos.every((item) => !usesLosslessTrim(item))
+	);
 
 	// The slider's size predictions are about one video: the first waiting one, else the first.
 	const sliderItem = $derived(
 		pendingVideos[0] ?? videos.items.find((i) => i.status === 'completed') ?? videos.items[0]
 	);
 	const canEstimate = $derived(
-		!!sliderItem && !hasTargetSize && !isAnyProcessing && !sliderItem.losslessTrim
+		!!sliderItem &&
+			!hasTargetSize &&
+			!isAnyProcessing &&
+			!sliderItem.losslessTrim &&
+			!checkingFormats &&
+			!formatUnavailable(sliderItem.outputFormat)
 	);
 
 	$effect(() => {
@@ -326,38 +345,36 @@
 			<div class="bg-surface-700/50 hidden h-5 w-px sm:block"></div>
 
 			<!-- Output Format - Inline -->
-			<div class="flex gap-1">
+			<div
+				class="flex gap-1"
+				role="group"
+				aria-label="Output format"
+				aria-describedby={selectedFormatUnavailable ? 'output-format-availability' : undefined}
+			>
 				{#each formats as format (format.value)}
-					{@const isDisabled =
-						(format.value === 'av1' && !av1Available) ||
-						(format.value === 'hevc' && !hevcAvailable) ||
-						(format.value === 'webm' && !vp9Available)}
-					{@const isHardwareCodec = format.value === 'av1' || format.value === 'hevc'}
-					{@const isAvailable =
-						(format.value === 'av1' && av1Available) || (format.value === 'hevc' && hevcAvailable)}
+					{@const unavailable = formatUnavailable(format.value)}
+					{@const isDisabled = unavailable || checkingFormats}
 					<button
-						onclick={() => !isDisabled && handleFormatChange(format.value)}
+						onclick={() => handleFormatChange(format.value)}
 						disabled={isDisabled}
-						class="relative rounded-lg px-3 py-2.5 text-sm font-medium transition-all sm:py-1.5 {videos
-							.settings.outputFormat === format.value
-							? 'bg-accent-start shadow-accent-start/30 text-white shadow-md'
-							: isDisabled
-								? 'text-surface-600 cursor-not-allowed line-through opacity-40'
+						aria-pressed={videos.settings.outputFormat === format.value}
+						class="relative rounded-lg px-3 py-2.5 text-sm font-medium transition-all sm:py-1.5 {isDisabled
+							? 'text-surface-500 cursor-not-allowed'
+							: videos.settings.outputFormat === format.value
+								? 'bg-accent-start shadow-accent-start/30 text-black shadow-md'
 								: 'text-surface-400 hover:text-surface-200 hover:bg-surface-700/50'}"
-						title={isDisabled
-							? format.value === 'webm'
-								? 'WebM/VP9 encoding is not supported in this browser. Try Chrome, or use MP4.'
-								: `${format.label} requires hardware encoder (not available on this device)`
+						title={unavailable
+							? `${format.label} encoding is unavailable in this browser`
 							: format.desc}
 					>
 						{format.label}
-						{#if isHardwareCodec && isAvailable}
+						{#if format.requiresHardware && !isDisabled}
 							<span
 								class="absolute -top-1.5 -right-1.5 rounded bg-purple-500 px-1 py-0.5 text-[9px] font-bold text-white"
 							>
 								GPU
 							</span>
-						{:else if (isHardwareCodec || format.value === 'webm') && isDisabled}
+						{:else if unavailable}
 							<span
 								class="bg-surface-600 text-surface-400 absolute -top-1.5 -right-1.5 rounded px-1 py-0.5 text-[9px] font-bold"
 							>
@@ -389,7 +406,7 @@
 			{#if hasPendingVideos}
 				<button
 					onclick={handleCompressAll}
-					disabled={isProcessing || isAnyProcessing}
+					disabled={isProcessing || isAnyProcessing || cannotCompress}
 					class="from-accent-start to-accent-end shadow-accent-start/30 hover:shadow-accent-start/40 flex items-center gap-2 rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl disabled:opacity-50 disabled:hover:scale-100 sm:py-2"
 				>
 					{#if isProcessing || isAnyProcessing}
@@ -400,10 +417,10 @@
 						<span>Compress ({pendingVideos.length})</span>
 					{/if}
 				</button>
-			{:else if hasCompletedVideos}
+			{:else if completedVideos.length > 0}
 				<button
 					onclick={handleRecompressAll}
-					disabled={isProcessing || isAnyProcessing}
+					disabled={isProcessing || isAnyProcessing || cannotRecompress}
 					class="bg-surface-700 text-surface-300 hover:bg-surface-600 flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all disabled:opacity-50 sm:py-2"
 				>
 					<RefreshCw class="h-4 w-4 {isProcessing || isAnyProcessing ? 'animate-spin' : ''}" />
@@ -413,6 +430,20 @@
 				</button>
 			{/if}
 		</div>
+		{#if checkingFormats}
+			<p class="text-surface-300 mt-3 text-sm" role="status">Checking output formats…</p>
+		{:else if selectedFormatUnavailable}
+			<p id="output-format-availability" class="text-surface-300 mt-3 text-sm" role="status">
+				This browser can’t create {selectedFormatLabel} videos.
+				{#if !formatUnavailable('webm')}
+					Choose WebM to compress here.
+				{:else if supportedVideoCodecs?.length}
+					Choose an available format to compress here.
+				{:else}
+					Try compressing in another browser or on another device.
+				{/if}
+			</p>
+		{/if}
 	</div>
 
 	<!-- Advanced settings panel -->

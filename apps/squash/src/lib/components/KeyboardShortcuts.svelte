@@ -23,7 +23,7 @@
 		{
 			category: 'General',
 			items: [
-				{ keys: ['Cmd/Ctrl', 'Shift', 'D'], action: 'Download all as ZIP' },
+				{ keys: ['Cmd/Ctrl', 'Shift', 'D'], action: 'Download compressed videos' },
 				{ keys: ['Cmd/Ctrl', 'V'], action: 'Paste video from clipboard' },
 				{ keys: ['Escape'], action: 'Clear all videos / Close modal' },
 				{ keys: ['?'], action: 'Show keyboard shortcuts' },

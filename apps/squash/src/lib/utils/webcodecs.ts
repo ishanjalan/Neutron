@@ -165,14 +165,6 @@ export async function getWebCodecsCapabilities(): Promise<WebCodecsCapabilities>
 					// Hardware not available for this codec
 				}
 			} else {
-				// For H.264 and VP9, software encoding is acceptable.
-				// We verify support using 'no-preference' so the check matches the actual
-				// encoding path — VP9 uses 'no-preference' because macOS VideoToolbox has
-				// no VP9 hardware encoder, and 'prefer-hardware' causes Chrome to reject
-				// the config entirely even when software libvpx is available.
-				const hwPref =
-					test.codec === 'vp9' ? ('no-preference' as const) : ('prefer-hardware' as const);
-
 				try {
 					const support = await VideoEncoder.isConfigSupported({
 						codec: getCodecString(test.codec),
@@ -180,16 +172,11 @@ export async function getWebCodecsCapabilities(): Promise<WebCodecsCapabilities>
 						height: 1080,
 						bitrate: 3_000_000,
 						framerate: 30,
-						hardwareAcceleration: hwPref,
+						hardwareAcceleration: 'no-preference',
 					});
 
 					if (support.supported) {
 						supportedVideoCodecs.push(test.codec);
-
-						// Mark hardware acceleration if the browser confirmed it
-						if (support.config?.hardwareAcceleration === 'prefer-hardware') {
-							hardwareAcceleration = true;
-						}
 					}
 				} catch {
 					// Codec not encodable on this platform
@@ -439,11 +426,9 @@ export async function encodeWithWebCodecs(
 			totalFrames = Math.ceil(effectiveDuration * fps);
 		}
 
-		// VP9 must use 'no-preference': macOS VideoToolbox has no VP9 hardware encoder,
-		// and both Chrome and Safari reject 'prefer-hardware' for VP9 on macOS rather
-		// than gracefully falling back to software (libvpx). All other codecs prefer
-		// hardware when available.
-		const hwAccel = config.videoCodec === 'vp9' ? 'no-preference' : 'prefer-hardware';
+		// Match the capability probe. H.264 and VP9 can both use software encoders.
+		const hwAccel =
+			videoCodec === 'av1' || videoCodec === 'hevc' ? 'prefer-hardware' : 'no-preference';
 
 		// Only cap the frame rate when the source is actually faster than the cap
 		const frameRate =

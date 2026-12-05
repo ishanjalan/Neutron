@@ -46,6 +46,7 @@ export interface VideoItem {
 	error?: string;
 	/** False when retrying can't help (e.g. the file isn't readable). */
 	retryable?: boolean;
+	mp4EncoderUnavailable?: boolean;
 	width?: number;
 	height?: number;
 	duration?: number; // in seconds

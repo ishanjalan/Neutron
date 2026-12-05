@@ -146,7 +146,7 @@ async function processQueue() {
 }
 
 /** A trim range is set and the user asked for a cut without re-encoding. */
-function usesLosslessTrim(item: VideoItem): boolean {
+export function usesLosslessTrim(item: VideoItem): boolean {
 	return (
 		!!item.losslessTrim &&
 		!item.rotation &&
@@ -160,6 +160,7 @@ const UNSUPPORTED_INPUT_MESSAGE =
 async function compressVideo(item: VideoItem) {
 	const controller = new AbortController();
 	controllers.set(item.id, controller);
+	let mp4EncoderUnavailable = false;
 	try {
 		videos.updateItem(item.id, {
 			status: 'processing',
@@ -194,6 +195,10 @@ async function compressVideo(item: VideoItem) {
 			const { video: videoCodec } = getRecommendedCodecs(requested);
 
 			if (!capabilities.supportedVideoCodecs.includes(videoCodec)) {
+				if (requested === 'mp4') {
+					mp4EncoderUnavailable = true;
+					throw new Error('AVC codec not supported');
+				}
 				const isWebmVp9 = requested === 'webm' && videoCodec === 'vp9';
 				throw new Error(
 					isWebmVp9
@@ -242,15 +247,18 @@ async function compressVideo(item: VideoItem) {
 		const unreadable = isUnsupportedInputError(error);
 		videos.updateItem(item.id, {
 			status: 'error',
-			error: unreadable
-				? error instanceof UndecodableSourceError
-					? error.message
-					: UNSUPPORTED_INPUT_MESSAGE
-				: error instanceof Error
-					? error.message
-					: 'Compression failed',
+			error: mp4EncoderUnavailable
+				? 'Your browser can’t create MP4 video with H.264. For MP4, try another browser or device.'
+				: unreadable
+					? error instanceof UndecodableSourceError
+						? error.message
+						: UNSUPPORTED_INPUT_MESSAGE
+					: error instanceof Error
+						? error.message
+						: 'Compression failed',
 			// Retrying a file we can't read just fails the same way
 			retryable: !unreadable,
+			mp4EncoderUnavailable,
 			progressStage: undefined,
 			eta: undefined,
 		});
@@ -455,6 +463,7 @@ export async function reprocessVideo(id: string) {
 		eta: undefined,
 		error: undefined,
 		retryable: undefined,
+		mp4EncoderUnavailable: undefined,
 	});
 
 	// Get fresh item reference

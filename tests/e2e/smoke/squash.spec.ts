@@ -25,7 +25,36 @@ test('compress with a target size reports it fit', async ({ page }) => {
 		.first()
 		.click();
 	await expect(page.getByText(/✓ Under/)).toBeVisible();
-	await expect(page.getByRole('button', { name: /download/i }).first()).toBeVisible();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download', exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toBe('sample-compressed.webm');
+	expect(await download.failure()).toBeNull();
+	const [shortcutDownload] = await Promise.all([
+		page.waitForEvent('download'),
+		page.keyboard.press('ControlOrMeta+Shift+D'),
+	]);
+	expect(shortcutDownload.suggestedFilename()).toBe(download.suggestedFilename());
+});
+
+test('the mobile batch download offers a ZIP for two completed videos', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('./');
+	await page.waitForLoadState('networkidle');
+	await page.locator('input[type="file"]').first().setInputFiles(fixture('sample.mp4'));
+	await expect(page.getByText('sample.mp4').first()).toBeVisible();
+	await page.locator('input[type="file"]').first().setInputFiles(fixture('sample.mp4'));
+	await expect(page.getByText('sample.mp4', { exact: true })).toHaveCount(2);
+	await useWebm(page);
+	await page.getByRole('button', { name: 'Compress (2)', exact: true }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download ZIP', exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toMatch(/^squash-videos-\d+\.zip$/);
+	expect(await download.failure()).toBeNull();
+	await expect(page.getByText('Downloaded 2 videos as ZIP')).toBeVisible();
 });
 
 test('cancel mid-encode returns the video to pending', async ({ page }) => {
@@ -41,6 +70,39 @@ test('cancel mid-encode returns the video to pending', async ({ page }) => {
 	await expect(page.getByRole('button', { name: /^Cancel compression of/ })).toHaveCount(0);
 	await expect(page.getByText(/✓ Under/)).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /^compress/i }).first()).toBeVisible();
+});
+
+test('can choose WebM before compression when the MP4 encoder is unavailable', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.addInitScript(() => {
+		const isConfigSupported = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+		VideoEncoder.isConfigSupported = (config) =>
+			/^avc[13]\./i.test(config.codec)
+				? Promise.resolve({ supported: false, config })
+				: isConfigSupported(config);
+	});
+	await page.goto('./');
+	await page.waitForLoadState('networkidle');
+	await page.locator('input[type="file"]').first().setInputFiles(fixture('sample.mp4'));
+	const formats = page.getByRole('group', { name: 'Output format' });
+	const compress = page.getByRole('button', { name: 'Compress (1)', exact: true });
+	const message = page.getByText(
+		'This browser can’t create MP4 videos. Choose WebM to compress here.'
+	);
+	await expect(formats.getByRole('button', { name: /^MP4/ })).toBeDisabled();
+	await expect(message).toBeVisible();
+	await expect(compress).toBeDisabled();
+	const webm = formats.getByRole('button', { name: 'WebM', exact: true });
+	await webm.click();
+	await expect(webm).toHaveAttribute('aria-pressed', 'true');
+	await expect(message).toHaveCount(0);
+	await expect(compress).toBeEnabled();
+	await compress.click();
+	const downloadEvent = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download video', exact: true }).click();
+	const download = await downloadEvent;
+	expect(download.suggestedFilename()).toBe('sample-compressed.webm');
+	expect(await download.failure()).toBeNull();
 });
 
 test('dropping an .avi shows the rejection toast and adds no card', async ({ page }) => {
