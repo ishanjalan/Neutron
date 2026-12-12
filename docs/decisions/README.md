@@ -33,6 +33,7 @@ something is the way it is instead of reconstructing it from commit history.
 | [0011](0011-quality-slider-with-sampled-estimates.md) | Quality is one slider with plain levels and sampled size estimates           | accepted |
 | [0012](0012-failure-events-carry-a-fixed-cause.md)    | Failure events carry a cause from a fixed list                               | accepted |
 | [0013](0013-squash-h264-encoder-recovery.md)          | Squash lets the browser select an H.264 encoder                              | accepted |
+| [0014](0014-opt-in-chrome-mp4-smoke-test.md)          | Run Squash’s MP4 smoke test in installed Chrome                              | accepted |
 
 ADRs 0002–0009 were written retrospectively on 2026-11-12 from commit history and the session where
 each decision was made. Their commits are listed in each file.
