@@ -258,9 +258,7 @@
 
 			<!-- Target Size - Compact dropdown style -->
 			<div class="flex flex-col gap-1.5">
-				<span class="text-surface-500 hidden text-[10px] tracking-wider uppercase sm:block"
-					>Target Size</span
-				>
+				<span class="text-surface-500 text-[10px] tracking-wider uppercase">Target Size</span>
 				<div class="relative" use:clickOutside={() => (showSizePresets = false)}>
 					<button
 						onclick={() => (showSizePresets = !showSizePresets)}

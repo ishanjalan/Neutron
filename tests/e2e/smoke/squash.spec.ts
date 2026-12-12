@@ -105,6 +105,78 @@ test('can choose WebM before compression when the MP4 encoder is unavailable', a
 	expect(await download.failure()).toBeNull();
 });
 
+async function simulateOutputLimit(page: Page) {
+	await page.addInitScript(() => {
+		const set = Uint8Array.prototype.set;
+		Uint8Array.prototype.set = function (source, offset) {
+			// Fail only writes to Mediabunny's resizable output buffer while the limit is simulated.
+			if (
+				sessionStorage.getItem('simulate-output-limit') &&
+				this.buffer instanceof ArrayBuffer &&
+				'maxByteLength' in this.buffer &&
+				this.buffer.maxByteLength === 2 ** 32
+			) {
+				throw new Error('ArrayBuffer exceeded maximum size of 4294967296 bytes.');
+			}
+			return set.call(this, source, offset);
+		};
+	});
+}
+
+test('can retry with a target size after the output hits the buffer limit', async ({ page }) => {
+	await simulateOutputLimit(page);
+	await page.goto('./');
+	await page.waitForLoadState('networkidle');
+	await page.locator('input[type="file"]').first().setInputFiles(fixture('sample.mp4'));
+	await useWebm(page);
+	await page.evaluate(() => sessionStorage.setItem('simulate-output-limit', '1'));
+	await page.getByRole('button', { name: 'Compress (1)', exact: true }).click();
+	await expect(page.getByText(/The output exceeded your browser’s export limit/)).toBeVisible();
+	await expect(page.getByText('sample.mp4', { exact: true })).toBeVisible();
+
+	await page.evaluate(() => sessionStorage.removeItem('simulate-output-limit'));
+	await page.getByRole('button', { name: 'Select...', exact: true }).click();
+	await page.getByPlaceholder('Custom MB').fill('1');
+	await page.getByRole('button', { name: 'Set', exact: true }).click();
+	await page.getByRole('button', { name: 'Retry', exact: true }).click();
+	await expect(page.getByText(/✓ Under 1 MB/)).toBeVisible();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download video', exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toBe('sample-compressed.webm');
+	expect(await download.failure()).toBeNull();
+});
+
+test('can shorten a fast cut after it hits the output buffer limit', async ({ page }) => {
+	await simulateOutputLimit(page);
+	await page.goto('./');
+	await page.waitForLoadState('networkidle');
+	await page.locator('input[type="file"]').first().setInputFiles(fixture('sample.mp4'));
+	await useWebm(page);
+	await page.getByRole('button', { name: 'Trim', exact: true }).click();
+	const trimEnd = page.getByRole('slider', { name: 'Trim end' });
+	await trimEnd.press('Shift+ArrowLeft');
+	await page.getByRole('checkbox', { name: /Fast cut/ }).check();
+	await page.evaluate(() => sessionStorage.setItem('simulate-output-limit', '1'));
+	await page.getByRole('button', { name: 'Compress (1)', exact: true }).click();
+	await expect(page.getByText(/This cut exceeded your browser’s export limit/)).toBeVisible();
+	await expect(trimEnd).toBeVisible();
+	const previousEnd = Number(await trimEnd.getAttribute('aria-valuenow'));
+	await trimEnd.press('Shift+ArrowLeft');
+	await expect
+		.poll(async () => Number(await trimEnd.getAttribute('aria-valuenow')))
+		.toBeLessThan(previousEnd);
+	await page.evaluate(() => sessionStorage.removeItem('simulate-output-limit'));
+	await page.getByRole('button', { name: 'Retry', exact: true }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download video', exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toBe('sample-compressed.mp4');
+	expect(await download.failure()).toBeNull();
+});
+
 test('dropping an .avi shows the rejection toast and adds no card', async ({ page }) => {
 	await page.goto('./');
 	await page.waitForLoadState('networkidle'); // let the app hydrate before handing it files

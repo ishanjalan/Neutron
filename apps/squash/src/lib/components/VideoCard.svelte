@@ -368,8 +368,8 @@
 		{/if}
 
 		<!-- Status-specific content -->
-		{#if item.status === 'pending'}
-			<!-- Pending: Show trim option inline -->
+		{#if item.status === 'pending' || (item.status === 'error' && item.outputBufferLimit)}
+			<!-- Keep trim controls available after an export hits the buffer limit. -->
 			<div class="flex items-center justify-between gap-2">
 				<span class="text-surface-500 text-xs">
 					{item.format?.toUpperCase()} → {item.outputFormat.toUpperCase()}
@@ -447,7 +447,8 @@
 					{/if}
 				</div>
 			{/if}
-		{:else if item.status === 'processing'}
+		{/if}
+		{#if item.status === 'processing'}
 			<div class="flex items-center gap-3">
 				<div class="bg-surface-700 h-1.5 flex-1 overflow-hidden rounded-full">
 					<div

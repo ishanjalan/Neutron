@@ -160,6 +160,7 @@ const UNSUPPORTED_INPUT_MESSAGE =
 async function compressVideo(item: VideoItem) {
 	const controller = new AbortController();
 	controllers.set(item.id, controller);
+	const losslessTrim = usesLosslessTrim(item);
 	let mp4EncoderUnavailable = false;
 	try {
 		videos.updateItem(item.id, {
@@ -172,7 +173,7 @@ async function compressVideo(item: VideoItem) {
 		let result: { blob: Blob; duration: number; fit?: FitReport };
 		let outputFormat: OutputFormat | undefined;
 
-		if (usesLosslessTrim(item)) {
+		if (losslessTrim) {
 			// No encoder involved, so no codec/hardware checks. Keep the source's container.
 			const container = item.format === 'webm' ? 'webm' : 'mp4';
 			outputFormat = container;
@@ -245,20 +246,26 @@ async function compressVideo(item: VideoItem) {
 		console.error('Compression error:', error);
 		countFailure(error);
 		const unreadable = isUnsupportedInputError(error);
+		let message = error instanceof Error ? error.message : 'Compression failed';
+		// Match Mediabunny's BufferTarget limit rather than the broader analytics bucket.
+		const outputBufferLimit = /\bArrayBuffer exceeded maximum size of \d+ bytes\b/.test(message);
+		if (outputBufferLimit) {
+			message = losslessTrim
+				? 'This cut exceeded your browser’s export limit. Shorten the trim, then select Retry.'
+				: 'The output exceeded your browser’s export limit. Lower Resolution or set a smaller Target Size, then select Retry.';
+		} else if (mp4EncoderUnavailable) {
+			message =
+				'Your browser can’t create MP4 video with H.264. For MP4, try another browser or device.';
+		} else if (unreadable && !(error instanceof UndecodableSourceError)) {
+			message = UNSUPPORTED_INPUT_MESSAGE;
+		}
 		videos.updateItem(item.id, {
 			status: 'error',
-			error: mp4EncoderUnavailable
-				? 'Your browser can’t create MP4 video with H.264. For MP4, try another browser or device.'
-				: unreadable
-					? error instanceof UndecodableSourceError
-						? error.message
-						: UNSUPPORTED_INPUT_MESSAGE
-					: error instanceof Error
-						? error.message
-						: 'Compression failed',
+			error: message,
 			// Retrying a file we can't read just fails the same way
 			retryable: !unreadable,
 			mp4EncoderUnavailable,
+			outputBufferLimit,
 			progressStage: undefined,
 			eta: undefined,
 		});
@@ -464,6 +471,7 @@ export async function reprocessVideo(id: string) {
 		error: undefined,
 		retryable: undefined,
 		mp4EncoderUnavailable: undefined,
+		outputBufferLimit: undefined,
 	});
 
 	// Get fresh item reference
