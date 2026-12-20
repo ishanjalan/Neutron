@@ -2,7 +2,7 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
-# Pin patched versions of build-time transitive dependencies that have advisories.
+# Pin patched versions of transitive dependencies that have advisories.
 # (pnpm 11+ reads settings from here, not from a "pnpm" field in package.json.)
 minimumReleaseAgeExclude:
   - '@turbo/darwin-64@2.11.11'
@@ -20,6 +20,10 @@ overrides:
   'source-map-js@<1.2.2': '^1.2.2'
   'yaml@>=2.0.0 <2.8.3': '^2.8.3'
   'esbuild@>=0.27.3 <0.28.1': '^0.28.1'
+  'cross-spawn@>=7 <7.1.1': '^7.1.1'
+  'ws@>=8 <8.23.0': '^8.23.0'
+  'minimatch@>=10 <11.0.8': '^11.0.8'
+  'css-what@>=7 <8.1.0': '^8.1.0'
 
 # pnpm 10+ does not run dependency install scripts unless approved here (pnpm 11+ fails the
 # install on unreviewed ones). Each entry is a deliberate decision.
