@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import {
 	fixture,
 	serveStaleHtml,
@@ -14,6 +15,50 @@ test('adding an image compresses it and offers a download', async ({ page }) => 
 	await expect(page.getByText('sample.jpg').first()).toBeVisible();
 	await expect(page.getByRole('heading', { name: /image optimized/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Download ZIP/ })).toBeVisible();
+});
+
+test('optimizing an SVG preserves the appearance of CSS-styled shapes', async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('squish-settings', JSON.stringify({ outputFormat: 'same' }));
+	});
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+		<!-- The optimizer should remove this comment. -->
+		<style>.paint[data-tone="warm"] { fill: #ff0000 } svg > .cool { fill: #0000ff }</style>
+		<rect class="paint" data-tone="warm" width="10" height="10" />
+		<rect class="cool" x="10" width="10" height="10" />
+	</svg>`;
+	await page.goto('./');
+	await page.waitForLoadState('networkidle');
+	await page
+		.locator('input[type="file"]')
+		.first()
+		.setInputFiles({
+			name: 'styled.svg',
+			mimeType: 'image/svg+xml',
+			buffer: Buffer.from(svg),
+		});
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByLabel('Download', { exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toMatch(/\.svg$/);
+	const optimized = await readFile(await download.path(), 'utf8');
+	expect(optimized).not.toContain('The optimizer should remove this comment.');
+	const colors = await page.evaluate(async (markup) => {
+		const img = new Image();
+		img.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
+		await img.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = 20;
+		canvas.height = 10;
+		const ctx = canvas.getContext('2d')!;
+		ctx.drawImage(img, 0, 0);
+		return [5, 15].map((x) => Array.from(ctx.getImageData(x, 5, 1, 1).data));
+	}, optimized);
+	expect(colors).toEqual([
+		[255, 0, 0, 255],
+		[0, 0, 255, 255],
+	]);
 });
 
 test('recovers with one reload when the page was cached from before a deploy', async ({ page }) => {
