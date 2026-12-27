@@ -67,18 +67,12 @@ export async function expectAccessible(page: Page, maxContrastNodes: number) {
 export async function expectDropZoneOpensPicker(page: Page) {
 	await page.waitForLoadState('networkidle');
 	const zone = page.getByRole('button', { name: /click to browse/i }).first();
-	const [byClick] = await Promise.all([page.waitForEvent('filechooser'), zone.click()]);
-	expect(byClick).toBeTruthy();
-	await zone.focus();
-	const [byEnter] = await Promise.all([
-		page.waitForEvent('filechooser'),
-		page.keyboard.press('Enter'),
-	]);
-	expect(byEnter).toBeTruthy();
-	await zone.focus();
-	const [bySpace] = await Promise.all([
-		page.waitForEvent('filechooser'),
-		page.keyboard.press('Space'),
-	]);
-	expect(bySpace).toBeTruthy();
+	for (const openPicker of [
+		() => zone.click(),
+		() => zone.press('Enter'),
+		() => zone.press('Space'),
+	]) {
+		const [chooser] = await Promise.all([page.waitForEvent('filechooser'), openPicker()]);
+		await chooser.setFiles([]);
+	}
 }

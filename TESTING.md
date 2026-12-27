@@ -29,6 +29,13 @@ npx playwright test neutron-features --project=chromium
 npx playwright test homepage --project=chromium
 ```
 
+Squash’s MP4 smoke test uses the installed Google Chrome channel and `ffprobe` from FFmpeg.
+It downloads a compressed clip and checks that the H.264 video and AAC audio both decode.
+
+```bash
+SMOKE_APPS=squash SMOKE_CHROME_MP4=1 pnpm test:smoke --grep 'installed Chrome MP4 export'
+```
+
 ## 🏠 Testing Each App
 
 ### Smash (PDF Toolkit) - Port 5174
