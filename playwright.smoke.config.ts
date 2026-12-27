@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
 
 /**
  * Golden-path smoke tests, one spec per app. Chromium only (Squash needs WebCodecs).
@@ -15,6 +15,26 @@ const ports = Object.fromEntries(
 const baseURL = (app: string, port: number) =>
 	`http://localhost:${port}/${app[0].toUpperCase()}${app.slice(1)}/`;
 
+const projects: NonNullable<PlaywrightTestConfig['projects']> = Object.entries(ports).map(
+	([app, port]) => ({
+		name: app,
+		testMatch: `${app}.spec.ts`,
+		use: { ...devices['Desktop Chrome'], baseURL: baseURL(app, port) },
+	})
+);
+
+if (process.env.SMOKE_CHROME_MP4 === '1' && ports.squash) {
+	projects.push({
+		name: 'squash-chrome',
+		testMatch: 'squash.chrome.spec.ts',
+		use: {
+			...devices['Desktop Chrome'],
+			channel: 'chrome',
+			baseURL: baseURL('squash', ports.squash),
+		},
+	});
+}
+
 export default defineConfig({
 	testDir: './tests/e2e/smoke',
 	fullyParallel: true,
@@ -25,11 +45,7 @@ export default defineConfig({
 	expect: { timeout: 30_000 },
 	reporter: process.env.CI ? [['list'], ['github']] : [['list']],
 	use: { trace: 'on-first-retry', screenshot: 'only-on-failure' },
-	projects: Object.entries(ports).map(([app, port]) => ({
-		name: app,
-		testMatch: `${app}.spec.ts`,
-		use: { ...devices['Desktop Chrome'], baseURL: baseURL(app, port) },
-	})),
+	projects,
 	webServer: Object.entries(ports).map(([app, port]) => ({
 		// Test the production build under its real base path (what GitHub Pages serves).
 		// `vite dev` is not used: its SSR can't resolve the workspace packages' extensionless TS imports.
