@@ -13,7 +13,6 @@ minimumReleaseAgeExclude:
   - '@turbo/windows-arm64@2.11.11'
   - prettier@3.10.0
   - turbo@2.11.11
-  - vite@8.3.8
 
 overrides:
   'brace-expansion@>=4.0.0 <5.0.12': '^5.0.12'
