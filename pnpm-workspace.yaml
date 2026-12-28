@@ -24,6 +24,7 @@ overrides:
   'ws@>=8 <8.23.0': '^8.23.0'
   'minimatch@>=10 <11.0.8': '^11.0.8'
   'css-what@>=7 <8.1.0': '^8.1.0'
+  'css-select@6>domutils': '^4.1.0'
 
 # pnpm 10+ does not run dependency install scripts unless approved here (pnpm 11+ fails the
 # install on unreviewed ones). Each entry is a deliberate decision.
